@@ -54,7 +54,21 @@ shows the result to others. It uses no login, no token and no network connection
 
 ## Malware scans
 
-<!-- scan-links -->
+Version 1.0.0, scanned on 11 December 2026. SHA-256 of `GTA6-Discord.exe`:
+`5c6772591da8bd90250860dc1738897c977f85281035fc93eb3161a218eb1712`
+
+| Scanner | Result |
+|---|---|
+| [VirusTotal](https://www.virustotal.com/gui/file/5c6772591da8bd90250860dc1738897c977f85281035fc93eb3161a218eb1712) | **4 of 69 engines flag it**; 65 don't |
+| [ClamAV, on GitHub](https://github.com/williamm0/gta6-discord-presence/actions/runs/48843467235) | Nothing found |
+| [Microsoft Defender, on GitHub](https://github.com/williamm0/gta6-discord-presence/actions/runs/48843467235/job/150189388257) | Nothing found (but see below) |
+
+The four are CrowdStrike Falcon (`Win/malicious_confidence_60%`), DeepInstinct, SecureAge and Microsoft
+(`Trojan:Win32/Wacatac.B!ml`). The `!ml` in Microsoft's name means machine learning: a guess from how a file
+looks, not a match with known malware. We believe these are false alarms: the program is new, unsigned
+and looks at which programs are running to find the game. But that is our word. The source is all here,
+so you can read it and build it yourself. **Don't turn off your antivirus for this.** Windows may
+block the download; VirusTotal's numbers can change over time.
 
 Releases are built from this source by [GitHub Actions](.github/workflows/release.yml). That workflow runs
 ClamAV on the program and stops if it finds something or can't scan. No scan proves that a file is safe, but
