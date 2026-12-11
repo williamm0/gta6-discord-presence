@@ -1,0 +1,4 @@
+target
+*.exe
+*.log
+launcher-path.txt

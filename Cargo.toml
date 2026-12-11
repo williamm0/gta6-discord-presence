@@ -1,0 +1,29 @@
+[package]
+name = "gta6-discord-presence"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+description = "Shows Grand Theft Auto VI on Discord while you play"
+repository = "https://github.com/williamm0/gta6-discord-presence"
+publish = false
+
+[[bin]]
+name = "GTA6-Discord"
+path = "src/main.rs"
+
+# Only for tests\end_to_end.rs: a copy with other pipe, process and mutex names and shorter waits.
+[features]
+test-copy = []
+
+[[test]]
+name = "end_to_end"
+harness = false
+required-features = ["test-copy"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

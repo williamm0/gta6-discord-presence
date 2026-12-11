@@ -1,0 +1,144 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Test
+        run: cargo test --locked
+
+      # No folder names of the machine it was built on in the program.
+      - name: Build
+        run: cargo rustc --release --locked --bin GTA6-Discord -- "--remap-path-prefix=${env:GITHUB_WORKSPACE}=."
+
+      - name: Checksum
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target/release/GTA6-Discord.exe dist/
+          $hash = (Get-FileHash dist/GTA6-Discord.exe -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD/dist/SHA256SUMS.txt", "$hash  GTA6-Discord.exe`n")
+          Get-Content dist/SHA256SUMS.txt
+
+      # Runners don't always have a working Defender. Only its own words "found no threats" count as a
+      # result. -DisableRemediation also makes it ignore the folders that runners exclude from scans.
+      - name: Microsoft Defender scan
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $file = (Resolve-Path dist/GTA6-Discord.exe).Path
+          $places = "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe",
+                    "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          $scanner = Get-Item $places -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+          if (-not $scanner) {
+            Write-Host "Microsoft Defender is not available on this runner: NOT scanned with it."
+            exit 0
+          }
+          & $scanner -SignatureUpdate
+          $result = & $scanner -Scan -ScanType 3 -File $file -DisableRemediation 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $result
+          Write-Host "MpCmdRun exit code: $code"
+          if ($result -match 'found [1-9]\d* threat') {
+            Write-Host "Microsoft Defender found something."
+            exit 1
+          }
+          if ($code -eq 0 -and $result -match 'found no threats') {
+            Write-Host "Microsoft Defender found no threats."
+          } else {
+            Write-Host "The Microsoft Defender scan did not work on this runner: NOT scanned with it."
+          }
+          exit 0
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+
+  scan:
+    name: ClamAV scan
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {}
+    defaults:
+      run:
+        shell: bash # stops at the first error, also inside a pipe
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+
+      - name: Install ClamAV and its newest database
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clamav clamav-freshclam
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam
+
+      # clamscan ends with 1 when it finds something and 2 on an error: both fail the run.
+      - name: Scan
+        working-directory: dist
+        run: |
+          sha256sum --check SHA256SUMS.txt
+          {
+            echo '```'
+            echo "Engine and database: $(clamscan --version)"
+            for database in /var/lib/clamav/*.c[vl]d; do
+              sigtool --info "$database" | sed -n '/^File:/p; /^Build time:/p; /^Version:/p'
+            done
+            echo "SHA-256: $(sha256sum GTA6-Discord.exe)"
+            clamscan --stdout GTA6-Discord.exe
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish
+    needs: [build, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the release
+      id-token: write # the attestation's signature
+      attestations: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+
+      - name: Check that it is the file that was scanned
+        working-directory: dist
+        run: sha256sum --check SHA256SUMS.txt
+
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/GTA6-Discord.exe
+
+      - name: Publish the release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh release create "$GITHUB_REF_NAME" GTA6-Discord.exe SHA256SUMS.txt --verify-tag \
+            --title "GTA6-Discord $GITHUB_REF_NAME" \
+            --notes "Built and scanned with ClamAV in [this run]($run). How to check your download: see the README."
