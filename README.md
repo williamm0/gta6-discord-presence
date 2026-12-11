@@ -8,7 +8,7 @@ Shows **Grand Theft Auto VI** on your Discord profile while you play on this PC:
 
 It is one small program for Windows 10 and 11 (64-bit) that needs nothing else installed.
 
-**[Download the newest version](https://github.com/williamm0/gta6-discord-presence/releases/latest)** (`GTA6-Discord.exe`)
+**[Download the newest version](https://github.com/williamm0/gta6-discord-presence/releases)** (`GTA6-Discord.exe`)
 
 ## How to use
 
@@ -55,12 +55,18 @@ shows the result to others. It uses no login, no token and no network connection
 
 ## Malware scans
 
-<!-- scan-links -->
+Version 1.0.1, scanned on 11 December 2026. SHA-256 of `GTA6-Discord.exe`:
+`7da8c3820da706ae5837373f5909613839a005bb5e057790a7771aa22e47099c`
 
-Version 1.0.0 was flagged by
-[4 of 69 engines on VirusTotal](https://www.virustotal.com/gui/file/5c6772591da8bd90250860dc1738897c977f85281035fc93eb3161a218eb1712).
-As far as we can tell, all four guessed from how a file looks and matched no known malware, so we believe they were false
-alarms. But that is our word: the source is all here, so you can read it and build it yourself.
+| Scanner | Result |
+|---|---|
+| [VirusTotal](https://www.virustotal.com/gui/file/7da8c3820da706ae5837373f5909613839a005bb5e057790a7771aa22e47099c) | **1 of 68 engines flags it**: Microsoft, as `Trojan:Win32/Wacatac.B!ml` |
+| [ClamAV, on GitHub](https://github.com/williamm0/gta6-discord-presence/actions/runs/48847230065) | Nothing found |
+| [Microsoft Defender, on GitHub](https://github.com/williamm0/gta6-discord-presence/actions/runs/48847230065/job/150202840318) | Nothing found |
+
+The `!ml` in Microsoft's name means machine learning: a guess from how a file looks, not a match with known
+malware. We believe it is a false alarm. But that is our word: the source is all here, so you can read it and
+build it yourself. Windows may block the download, and the numbers on VirusTotal can change.
 **Don't turn off your antivirus for this.**
 
 What a scanner can fairly notice: the program is new and unsigned, runs in the background without a window, looks
