@@ -21,6 +21,12 @@ jobs:
       - name: Test
         run: cargo test --locked
 
+      - name: Versions of the tools
+        run: |
+          rustc --version
+          (Get-Item "$env:ProgramFiles*\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*").FullName
+          (Get-Item "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*").FullName
+
       # No folder names of the machine it was built on in the program.
       - name: Build
         run: cargo rustc --release --locked --bin GTA6-Discord -- "--remap-path-prefix=${env:GITHUB_WORKSPACE}=."
@@ -32,6 +38,7 @@ jobs:
           $hash = (Get-FileHash dist/GTA6-Discord.exe -Algorithm SHA256).Hash.ToLower()
           [IO.File]::WriteAllText("$PWD/dist/SHA256SUMS.txt", "$hash  GTA6-Discord.exe`n")
           Get-Content dist/SHA256SUMS.txt
+          (Get-Item dist/GTA6-Discord.exe).VersionInfo | Format-List
 
       # Runners don't always have a working Defender. Only its own words "found no threats" count as a
       # result. -DisableRemediation also makes it ignore the folders that runners exclude from scans.
@@ -139,6 +146,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          gh release create "$GITHUB_REF_NAME" GTA6-Discord.exe SHA256SUMS.txt --verify-tag \
+          gh release create "$GITHUB_REF_NAME" GTA6-Discord.exe SHA256SUMS.txt --verify-tag --prerelease \
             --title "GTA6-Discord $GITHUB_REF_NAME" \
             --notes "Built and scanned with ClamAV in [this run]($run). How to check your download: see the README."

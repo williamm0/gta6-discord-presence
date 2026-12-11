@@ -1,3 +1,9 @@
-# The program needs no Visual C++ runtime to be installed.
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = [
+    # No Visual C++ runtime has to be installed: its small part is put in, and Windows has the rest (the UCRT).
+    "-C", "target-feature=+crt-static",
+    "-C", "link-args=/NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib",
+    "-C", "control-flow-guard",
+    # The same source and tools give the same file.
+    "-C", "link-arg=/Brepro",
+]

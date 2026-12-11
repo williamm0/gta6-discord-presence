@@ -1,6 +1,6 @@
 [package]
 name = "gta6-discord-presence"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -22,8 +22,7 @@ harness = false
 required-features = ["test-copy"]
 
 [profile.release]
-opt-level = "z"
+opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
-panic = "abort"

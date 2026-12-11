@@ -3,7 +3,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 #![allow(non_snake_case)] // the program's file name
 #![deny(unsafe_code)]
-// The release build aborts on panic, so nothing read from outside may cause one.
+// Nothing read from outside may make the program panic.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing))]
 
 mod clock;
@@ -23,14 +23,15 @@ mod win;
 
 use launcher::Launcher;
 use presence::Presence;
-use scan::{Game, Scanner};
+use scan::Game;
+use std::process::ExitCode;
 use std::time::Instant;
 
-fn main() {
-    std::process::exit(run());
+fn main() -> ExitCode {
+    ExitCode::from(run())
 }
 
-fn run() -> i32 {
+fn run() -> u8 {
     let test = std::env::args_os().any(|a| a == "--test");
     let launcher = Launcher::read();
 
@@ -43,7 +44,7 @@ fn run() -> i32 {
                 return 1;
             }
             if let Some(launcher) = &launcher
-                && let Ok(now) = Scanner::new(Some(launcher)).scan(None)
+                && let Ok(now) = scan::look(Some(launcher))
                 && !now.launcher
                 && now.game.is_none()
             {
@@ -62,10 +63,9 @@ fn run() -> i32 {
     code
 }
 
-fn run_normal(launcher: Option<Launcher>) -> i32 {
-    let mut scanner = Scanner::new(launcher.as_ref());
+fn run_normal(launcher: Option<Launcher>) -> u8 {
     if let Some(launcher) = &launcher
-        && let Ok(now) = scanner.scan(None)
+        && let Ok(now) = scan::look(Some(launcher))
         && !now.launcher
         && now.game.is_none()
         && !launcher.start()
@@ -83,7 +83,7 @@ fn run_normal(launcher: Option<Launcher>) -> i32 {
         if presence.game_is_alive() {
             last_seen = Instant::now();
         } else {
-            match scanner.scan(presence.game_pid()) {
+            match scan::look(launcher.as_ref()) {
                 Ok(now) => {
                     if now.game.is_some() || (watched && now.launcher) {
                         last_seen = Instant::now();
@@ -113,9 +113,16 @@ fn run_normal(launcher: Option<Launcher>) -> i32 {
     0
 }
 
-fn run_test(launcher: Option<Launcher>) -> i32 {
+fn run_test(launcher: Option<Launcher>) -> u8 {
+    let me = match Game::this_process() {
+        Ok(me) => me,
+        Err(e) => {
+            log::write(&format!("fatal: {e}"));
+            return 1;
+        }
+    };
     let mut presence = Presence::new();
-    presence.set_game(Some(Game::this_process()));
+    presence.set_game(Some(me));
     // No game, so no save of this session: take the newest there is, to try the text with a true one.
     presence.use_any_save(launcher.as_ref().and_then(Launcher::folder));
     let began = Instant::now();

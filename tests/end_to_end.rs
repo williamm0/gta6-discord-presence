@@ -304,7 +304,7 @@ fn main() {
         ("dropped pipe, silence, bad frames", broken_connections),
         ("text refused", text_refused),
         ("game ends and starts again", game_restarts),
-        ("started by a .cmd file or another program", other_ways_to_play),
+        ("started by a .cmd file; other programs", other_ways_to_play),
         ("--test and second copies", test_mode),
         ("launcher", launcher_mode),
     ];
@@ -473,12 +473,10 @@ fn other_ways_to_play(place: &Place, discord: &Discord) {
     assert!(discord.activity(seen, 3).1.contains(r#""activity":null"#));
     fs::remove_file(place.0.join(r"pkg\stop")).unwrap();
 
-    let not_it = place.game("fake-other.exe", &["run", r"D:\x\other.exe", "--execute"]);
-    let other = place.game("fake-other.exe", &["run", r"D:\x\game_scarlett_master.exe", "--execute"]);
-    assert_eq!(pid(&discord.activity(seen, 8).1), other.0.id().to_string());
-    other.stop();
-    assert!(discord.activity(seen, 2).1.contains(r#""activity":null"#));
-    not_it.stop();
+    // A program of another name isn't looked at.
+    let _other = place.game("fake-other.exe", &["run", r"D:\x\game_scarlett_master.exe", "--execute"]);
+    std::thread::sleep(Duration::from_secs(7));
+    assert_eq!(discord.with(|s| s.sent.len()), 2);
 }
 
 fn test_mode(place: &Place, discord: &Discord) {

@@ -38,22 +38,15 @@ impl Presence {
         self.shown_once
     }
 
-    /// Whether the game being shown still runs, as far as that can be told without the process list.
+    /// Whether the game being shown still runs.
     pub fn game_is_alive(&self) -> bool {
-        self.game.as_ref().and_then(|g| g.process.as_ref()).is_some_and(win::Process::is_alive)
+        self.game.as_ref().is_some_and(|g| g.process.is_alive())
     }
 
-    /// The game being shown, when only the process list can tell whether it still runs.
-    pub fn game_pid(&self) -> Option<u32> {
-        self.game.as_ref().filter(|g| g.process.is_none()).map(|g| g.pid)
-    }
-
-    /// Takes note of which game runs now; takes the old one off Discord when it changed.
+    /// Takes the game being shown off Discord, as it has ended, and takes note of which one runs now.
     pub fn set_game(&mut self, now: Option<Game>) {
-        match (&self.game, &now) {
-            (None, None) => return,
-            (Some(a), Some(b)) if a.is_same(b) => return,
-            _ => {}
+        if self.game.is_none() && now.is_none() {
+            return;
         }
         if let Some(old) = self.game.take() {
             log::write(&format!("game ended (pid {})", old.pid));
@@ -148,7 +141,7 @@ impl Presence {
             if left.is_zero() {
                 return;
             }
-            let process = self.game.as_ref().and_then(|g| g.process.as_ref());
+            let process = self.game.as_ref().map(|g| &g.process);
             match win::wait(self.discord.as_ref().map(Discord::pipe), process, left) {
                 Woken::Time | Woken::Process => return,
                 Woken::Pipe => {

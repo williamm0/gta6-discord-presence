@@ -5,8 +5,6 @@ use std::time::Duration;
 pub const APP_ID: &str = "1445160676522856458";
 /// Grand Theft Auto VI, as in its MicrosoftGame.Config.
 pub const TITLE_ID: &str = "7952987A";
-/// The game itself, which the player program is told to run.
-pub const TITLE_EXE: &str = "game_scarlett_master.exe";
 
 pub const POLL: Duration = Duration::from_secs(3);
 pub const RETRY_DISCORD: Duration = Duration::from_secs(10);

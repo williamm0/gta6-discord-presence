@@ -56,15 +56,6 @@ struct UnicodeString {
 }
 
 #[repr(C)]
-#[derive(Default)]
-struct Rect {
-    left: i32,
-    top: i32,
-    right: i32,
-    bottom: i32,
-}
-
-#[repr(C)]
 struct Overlapped {
     internal: usize,
     internal_high: usize,
@@ -111,11 +102,6 @@ unsafe extern "system" {
 #[link(name = "user32")]
 unsafe extern "system" {
     fn MessageBoxW(owner: Raw, text: *const u16, title: *const u16, kind: u32) -> i32;
-    fn EnumWindows(each: unsafe extern "system" fn(Raw, isize) -> Bool, arg: isize) -> Bool;
-    fn GetWindowThreadProcessId(window: Raw, pid: *mut u32) -> u32;
-    fn IsWindowVisible(window: Raw) -> Bool;
-    fn GetWindowRect(window: Raw, rect: *mut Rect) -> Bool;
-    fn GetClassNameW(window: Raw, name: *mut u16, max: i32) -> i32;
 }
 
 #[link(name = "shell32")]
@@ -175,7 +161,6 @@ pub fn local_seconds(utc: i64) -> i64 {
 
 pub struct Listed {
     pub pid: u32,
-    pub parent: u32,
     pub name: String,
 }
 
@@ -205,7 +190,7 @@ pub fn processes() -> Result<Vec<Listed>> {
     let mut more = unsafe { Process32FirstW(snapshot.as_raw_handle(), &mut entry) };
     while more != 0 {
         let name = entry.name.split(|&c| c == 0).next().unwrap_or_default();
-        all.push(Listed { pid: entry.pid, parent: entry.parent, name: String::from_utf16_lossy(name) });
+        all.push(Listed { pid: entry.pid, name: String::from_utf16_lossy(name) });
         // SAFETY: as above.
         more = unsafe { Process32NextW(snapshot.as_raw_handle(), &mut entry) };
     }
@@ -276,41 +261,6 @@ impl Process {
         let units = unsafe { std::slice::from_raw_parts(buffer.as_ptr().cast::<u16>().add(offset / 2), units) };
         Some(String::from_utf16_lossy(units))
     }
-}
-
-/// Whether a process has a visible window as large as a game's that isn't a console.
-pub fn has_game_window(pid: u32) -> bool {
-    struct Search {
-        pid: u32,
-        found: bool,
-    }
-    unsafe extern "system" fn each(window: Raw, arg: isize) -> Bool {
-        // SAFETY: `arg` is the Search below, alive and unshared for the whole enumeration;
-        // the buffers passed on are local and their sizes are given.
-        unsafe {
-            let search = &mut *(arg as *mut Search);
-            let mut owner = 0;
-            GetWindowThreadProcessId(window, &mut owner);
-            if owner != search.pid || IsWindowVisible(window) == 0 {
-                return 1;
-            }
-            let mut class = [0u16; 64];
-            let length = GetClassNameW(window, class.as_mut_ptr(), class.len() as i32);
-            let class = String::from_utf16_lossy(class.get(..length as usize).unwrap_or_default());
-            if class == "ConsoleWindowClass" || class == "PseudoConsoleWindow" {
-                return 1;
-            }
-            let mut r = Rect::default();
-            search.found = GetWindowRect(window, &mut r) != 0
-                && r.right.saturating_sub(r.left) >= 640
-                && r.bottom.saturating_sub(r.top) >= 360;
-            Bool::from(!search.found)
-        }
-    }
-    let mut search = Search { pid, found: false };
-    // SAFETY: `each` matches the signature asked for and runs only during this call.
-    unsafe { EnumWindows(each, &raw mut search as isize) };
-    search.found
 }
 
 pub fn warn(text: &str) {
@@ -504,7 +454,6 @@ mod tests {
         assert!(command_line.contains(path.file_stem().unwrap().to_str().unwrap()), "{command_line}");
         assert!(process.started().unwrap() > 130_000_000_000_000_000);
         assert!(process.is_alive());
-        assert!(!has_game_window(pid));
     }
 
     #[test]

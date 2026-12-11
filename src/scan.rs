@@ -1,40 +1,28 @@
 //! Finds the running game among the PC's processes.
 use crate::launcher::Launcher;
 use crate::{clock, settings, win};
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-/// The running game: one process, told apart from a later one with the same pid by its start time.
+/// The running game: one process. Keeping it open keeps its pid from being given to another one.
 pub struct Game {
     pub pid: u32,
     /// Unix milliseconds.
     pub start_ms: i64,
     /// Its program file.
     pub program: Option<PathBuf>,
-    /// None when Windows doesn't let us open it: it runs as administrator.
-    pub process: Option<win::Process>,
-    started: u64, // as Windows gives it, 0 when unknown
+    pub process: win::Process,
 }
 
 impl Game {
-    fn new(pid: u32, process: Option<win::Process>) -> Game {
-        let started = process.as_ref().and_then(win::Process::started);
-        Game {
-            pid,
-            start_ms: started.map_or_else(clock::now_ms, unix_ms),
-            program: process.as_ref().and_then(win::Process::path),
-            process,
-            started: started.unwrap_or(0),
-        }
+    fn new(pid: u32, process: win::Process) -> Game {
+        let start_ms = process.started().map_or_else(clock::now_ms, unix_ms);
+        Game { pid, start_ms, program: process.path(), process }
     }
 
     /// This program, standing in for the game.
-    pub fn this_process() -> Game {
-        Game { pid: std::process::id(), start_ms: clock::now_ms(), program: None, process: None, started: 0 }
-    }
-
-    pub fn is_same(&self, other: &Game) -> bool {
-        self.pid == other.pid && self.started == other.started
+    pub fn this_process() -> std::io::Result<Game> {
+        let pid = std::process::id();
+        Ok(Game::new(pid, win::Process::open(pid)?))
     }
 }
 
@@ -50,68 +38,29 @@ pub struct Seen {
     pub game: Option<Game>,
 }
 
-pub struct Scanner {
-    launchers: Vec<String>,
-    /// Processes of other names whose command line has been looked at: pid and parent's pid.
-    looked_at: BTreeSet<(u32, u32)>,
-}
-
-impl Scanner {
-    pub fn new(launcher: Option<&Launcher>) -> Scanner {
-        let own = launcher.filter(|l| l.can_be_watched()).and_then(Launcher::file_name);
-        let launchers = own.into_iter().chain([settings::LAUNCHER_EXE]).map(str::to_owned).collect();
-        Scanner { launchers, looked_at: BTreeSet::new() }
-    }
-
-    /// `known`: the game found last time, when it couldn't be opened. It stays the game while it lives.
-    pub fn scan(&mut self, known: Option<u32>) -> std::io::Result<Seen> {
-        let me = std::process::id();
-        let mut seen = Seen::default();
-        let mut here = BTreeSet::new();
-        let mut best = None;
-        for listed in win::processes()? {
-            let pid = listed.pid;
-            let named = |name: &str| listed.name.eq_ignore_ascii_case(name);
-            let is_player = named(settings::PLAYER_EXE);
-            if !is_player && self.launchers.iter().any(|l| named(l)) {
-                seen.launcher = true;
+/// Goes by the names in the process list. Only a process with the game's program name is opened.
+pub fn look(launcher: Option<&Launcher>) -> std::io::Result<Seen> {
+    let chosen = launcher.filter(|l| l.can_be_watched()).and_then(Launcher::file_name);
+    let mut seen = Seen::default();
+    for listed in win::processes()? {
+        let named = |name: &str| listed.name.eq_ignore_ascii_case(name);
+        if named(settings::PLAYER_EXE) {
+            // One that can't be opened or read (it runs as administrator) doesn't count as playing.
+            let Ok(process) = win::Process::open(listed.pid) else { continue };
+            let playing = process.command_line().is_some_and(|c| plays(&split(&c)));
+            if !playing || !process.is_alive() {
                 continue;
             }
-            if !is_player {
-                // A program of another name may play the game too. It is looked at only once.
-                let key = (pid, listed.parent);
-                here.insert(key);
-                if pid == me || self.looked_at.contains(&key) {
-                    continue;
-                }
-            }
-            let process = win::Process::open(pid).ok();
-            let command_line = process.as_ref().and_then(win::Process::command_line).filter(|c| !c.is_empty());
-            let playing = match (command_line, is_player) {
-                (Some(c), true) => plays(&split(&c)),
-                (Some(c), false) => {
-                    let args = split(&c);
-                    plays(&args) && args.get(2).is_some_and(|a| is_title(a))
-                }
-                // Not readable: it runs as administrator. A launcher may do that for the other jobs,
-                // which have no window, so only one with a real window counts.
-                (None, true) => known == Some(pid) || win::has_game_window(pid),
-                (None, false) => false,
-            };
-            if !playing || process.as_ref().is_some_and(|p| !p.is_alive()) {
-                continue;
-            }
-            // Two at once: keep the one already shown, else the usual program, else the one that started first.
-            let game = Game::new(pid, process);
-            let rank = (known != Some(pid), !is_player, game.start_ms);
-            if best.is_none_or(|b| rank < b) {
-                best = Some(rank);
+            // Two at once: the one that started first.
+            let game = Game::new(listed.pid, process);
+            if seen.game.as_ref().is_none_or(|other| game.start_ms < other.start_ms) {
                 seen.game = Some(game);
             }
+        } else if named(settings::LAUNCHER_EXE) || chosen.is_some_and(named) {
+            seen.launcher = true;
         }
-        self.looked_at = here;
-        Ok(seen)
     }
+    Ok(seen)
 }
 
 /// larp.exe also does other jobs: "precompile --progress" (shaders), "nvprofile", "clean-cache".
@@ -123,10 +72,6 @@ fn plays(args: &[String]) -> bool {
         }
         _ => false,
     }
-}
-
-fn is_title(path: &str) -> bool {
-    path.rsplit(['\\', '/']).next().is_some_and(|name| name.eq_ignore_ascii_case(settings::TITLE_EXE))
 }
 
 /// A command line's arguments, by the rules of CommandLineToArgvW.
@@ -240,16 +185,6 @@ mod tests {
     }
 
     #[test]
-    fn the_title_by_any_path() {
-        for path in ["game_scarlett_master.exe", r"D:\g\GAME_scarlett_master.EXE", "D:/g/game_scarlett_master.exe"] {
-            assert!(is_title(path), "{path}");
-        }
-        for path in ["", "x.exe", r"D:\game_scarlett_master.exe\x.exe", "not_game_scarlett_master.exe"] {
-            assert!(!is_title(path), "{path}");
-        }
-    }
-
-    #[test]
     fn start_time() {
         assert_eq!(unix_ms(116_444_736_000_000_000), 0);
         assert_eq!(unix_ms(116_444_736_012_345_678), 1234);
@@ -257,9 +192,9 @@ mod tests {
     }
 
     #[test]
-    fn other_programs_are_looked_at_once() {
-        let mut scanner = Scanner::new(None);
-        scanner.scan(None).unwrap();
-        assert!(scanner.looked_at.iter().any(|&(pid, _)| pid == std::process::id()));
+    fn this_program_stands_in() {
+        let me = Game::this_process().unwrap();
+        assert_eq!(me.program, std::env::current_exe().ok());
+        assert!(me.process.is_alive() && (clock::now_ms() - me.start_ms).abs() < 600_000);
     }
 }

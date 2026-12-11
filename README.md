@@ -27,19 +27,20 @@ In Discord, *Settings > Activity Privacy* decides whether others see it.
 
 ## Launchers
 
-It looks for a running `larp.exe run … --execute` (or another program running the game the same way), so it
-doesn't matter how that was started.
+It looks for a running `larp.exe run … --execute`, so it doesn't matter how that was started. Every launcher
+seen so far plays the game with a program of that name.
 
 - **Tested in real play:** one launcher based on larp-dilih, with the earlier C# version of this program.
 - **Expected to work,** going by how they start the game: larp-dilih 1.1 and 1.3.2, Gimzzy-Larp (an older
   and a newer version) and CNF larp, from their launcher or their `.cmd` files.
 
-This Rust version was tested with the real Discord app and a pretend game. If it doesn't see your game,
+The Rust versions were tested with the real Discord app and a pretend game. If it doesn't see your game,
 please open an issue.
 
 ## What it reads
 
-- the list of running programs, and how they were started, to find the game;
+- the names in the list of running programs, to find `larp.exe`, and how that was started. It opens no other
+  running program;
 - the titles and times in the game's `Save Game Header` files, never the saves themselves;
 - the log of the launcher or game, for `In menus` and to find the saves.
 
@@ -50,25 +51,22 @@ shows the result to others. It uses no login, no token and no network connection
 
 - It shows the last mission that was *saved*, not the one you are playing.
 - Discord shows it as played on a desktop PC.
-- `larp.exe` started as administrator: the title and timer only.
+- If `larp.exe` runs as administrator, it may not be seen.
 
 ## Malware scans
 
-Version 1.0.0, scanned on 11 December 2026. SHA-256 of `GTA6-Discord.exe`:
-`5c6772591da8bd90250860dc1738897c977f85281035fc93eb3161a218eb1712`
+<!-- scan-links -->
 
-| Scanner | Result |
-|---|---|
-| [VirusTotal](https://www.virustotal.com/gui/file/5c6772591da8bd90250860dc1738897c977f85281035fc93eb3161a218eb1712) | **4 of 69 engines flag it**; 65 don't |
-| [ClamAV, on GitHub](https://github.com/williamm0/gta6-discord-presence/actions/runs/48843467235) | Nothing found |
-| [Microsoft Defender, on GitHub](https://github.com/williamm0/gta6-discord-presence/actions/runs/48843467235/job/150189388257) | Nothing found (but see below) |
+Version 1.0.0 was flagged by
+[4 of 69 engines on VirusTotal](https://www.virustotal.com/gui/file/5c6772591da8bd90250860dc1738897c977f85281035fc93eb3161a218eb1712).
+As far as we can tell, all four guessed from how a file looks and matched no known malware, so we believe they were false
+alarms. But that is our word: the source is all here, so you can read it and build it yourself.
+**Don't turn off your antivirus for this.**
 
-The four are CrowdStrike Falcon (`Win/malicious_confidence_60%`), DeepInstinct, SecureAge and Microsoft
-(`Trojan:Win32/Wacatac.B!ml`). The `!ml` in Microsoft's name means machine learning: a guess from how a file
-looks, not a match with known malware. We believe these are false alarms: the program is new, unsigned
-and looks at which programs are running to find the game. But that is our word. The source is all here,
-so you can read it and build it yourself. **Don't turn off your antivirus for this.** Windows may
-block the download; VirusTotal's numbers can change over time.
+What a scanner can fairly notice: the program is new and unsigned, runs in the background without a window, looks
+through the list of running programs, reads how `larp.exe` was started, and opens the launcher you name in
+`launcher-path.txt`, if you do. Since 1.0.1 it opens no other running program, and says what it is in its
+file properties.
 
 Releases are built from this source by [GitHub Actions](.github/workflows/release.yml). That workflow runs
 ClamAV on the program and stops if it finds something or can't scan. No scan proves that a file is safe, but
@@ -84,7 +82,7 @@ build it yourself.
 
 ## Building
 
-With [Rust](https://rustup.rs) (it uses no other packages):
+With [Rust](https://rustup.rs) and the Windows SDK, which Rust's installer asks for too (no other packages are used):
 
     cargo test
     cargo build --release
@@ -93,6 +91,10 @@ The program is then `target\release\GTA6-Discord.exe`. To keep the names of your
 the releases are, in PowerShell:
 
     cargo rustc --release --bin GTA6-Discord -- "--remap-path-prefix=$PWD=."
+
+Built like that, the same source should give exactly the same file in any folder, as long as the versions of Rust, the
+Visual C++ build tools and the Windows SDK are the same too (tried with two folders on one PC). The log of a
+release's GitHub run says which ones it was built with.
 
 `cargo test --features test-copy --test end_to_end` also tests a copy against a pretend Discord and game
 (about five minutes).
